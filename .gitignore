@@ -1,0 +1,47 @@
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+
+# Dependencies
+node_modules/
+package-lock.json
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Build output
+dist/
+build/
+*.tsbuildinfo
+
+# Database & Logs
+*.db
+*.sqlite
+*.sqlite3
+logs/
+data/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Testing
+coverage/
+.nyc_output/
+.jest-cache/
+
+# Temporary files
+*.tmp
+*.bak
+.cache/
+
+# Credentials (belt and suspenders)
+credentials.json
+secrets.json
+private.key
+*.key
