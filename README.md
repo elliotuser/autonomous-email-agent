@@ -383,7 +383,3 @@ For issues, feature requests, or security vulnerabilities:
 2. Review the configuration in `.env`
 3. Read the security guidelines above
 4. Report issues with full task context and error messages
-
----
-
-**Built with Claude & Anthropic SDK**
