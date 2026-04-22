@@ -6,21 +6,18 @@
 # Dependencies
 node_modules/
 package-lock.json
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
+yarn.lock
 
 # Build output
 dist/
-build/
-*.tsbuildinfo
+*.js.map
+*.d.ts.map
 
-# Database & Logs
-*.db
-*.sqlite
-*.sqlite3
-logs/
+# Data & Logs
 data/
+logs/
+*.db
+*.log
 
 # IDE
 .vscode/
@@ -28,20 +25,11 @@ data/
 *.swp
 *.swo
 *~
+
+# OS
 .DS_Store
+Thumbs.db
 
-# Testing
-coverage/
-.nyc_output/
-.jest-cache/
-
-# Temporary files
+# Temp
 *.tmp
-*.bak
-.cache/
-
-# Credentials (belt and suspenders)
-credentials.json
-secrets.json
-private.key
-*.key
+.temp/

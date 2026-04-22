@@ -1,4 +1,4 @@
-import * as Imap from 'imap';
+import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
 import { Config, EmailMessage } from '../types';
 import { logger } from '../logging';
@@ -7,158 +7,141 @@ import { createTask } from '../database/db';
 import { parseEmailToTask } from './email-parser';
 import { sendAcknowledgment } from './email-responder';
 
-let imap: Imap | null = null;
+let imap: ImapFlow | null = null;
+let lastSeenUid = 0;
 
-export function initializeImapListener(config: Config, onEmailReceived?: (email: EmailMessage) => Promise<void>): Imap {
-  imap = new Imap({
-    user: config.imap.user,
-    password: config.imap.password,
+export async function initializeImapListener(config: Config, onEmailReceived?: (email: EmailMessage) => Promise<void>): Promise<ImapFlow> {
+  imap = new ImapFlow({
     host: config.imap.host,
     port: config.imap.port,
-    tls: config.imap.tls,
+    secure: config.imap.tls,
+    auth: {
+      user: config.imap.user,
+      pass: config.imap.password,
+    },
   });
 
   imap.on('error', (err: Error) => {
     logger.error('IMAP error', { error: err.message });
   });
 
-  imap.on('end', () => {
-    logger.info('IMAP connection ended');
-  });
-
-  imap.on('mail', async () => {
-    try {
-      await checkNewMail(imap!, onEmailReceived);
-    } catch (error) {
-      logger.error('Error checking for new mail', { error });
-    }
+  imap.on('close', () => {
+    logger.info('IMAP connection closed');
   });
 
   return imap;
 }
 
-export async function startListening(config: Config): Promise<void> {
+export async function startListening(config: Config, onEmailReceived?: (email: EmailMessage) => Promise<void>): Promise<void> {
   if (!imap) {
     throw new Error('IMAP listener not initialized');
   }
 
-  return new Promise((resolve, reject) => {
-    imap!.openBox('INBOX', false, (err: Error | null) => {
-      if (err) {
-        logger.error('Failed to open INBOX', { error: err.message });
-        reject(err);
-        return;
+  try {
+    await imap.connect();
+    logger.info('IMAP connected');
+
+    await checkNewMail(onEmailReceived);
+
+    // Check for new mail every 2 minutes
+    setInterval(async () => {
+      try {
+        await checkNewMail(onEmailReceived);
+      } catch (error) {
+        logger.error('Error during periodic mail check', { error });
       }
+    }, 2 * 60 * 1000);
 
-      logger.info('INBOX opened, listening for emails');
-
-      // Watch for new mail
-      imap!.setFlags([], '\\Seen', (err: Error | null) => {
-        if (err) {
-          logger.warn('Could not mark initial emails as seen', { error: err.message });
-        }
-      });
-
-      // Check for new mail every 2 minutes
-      setInterval(async () => {
-        try {
-          await checkNewMail(imap!);
-        } catch (error) {
-          logger.error('Error during periodic mail check', { error });
-        }
-      }, 2 * 60 * 1000); // 2 minutes
-
-      // Also listen for real-time notifications
-      imap!.on('mail', async () => {
-        try {
-          await checkNewMail(imap!);
-        } catch (error) {
-          logger.error('Error processing new mail event', { error });
-        }
-      });
-
-      resolve();
-    });
-  });
+    logger.info('INBOX listening for emails');
+  } catch (error) {
+    logger.error('Failed to start listening', { error });
+    throw error;
+  }
 }
 
-async function checkNewMail(connection: Imap, onEmailReceived?: (email: EmailMessage) => Promise<void>): Promise<void> {
-  return new Promise((resolve, reject) => {
+async function checkNewMail(onEmailReceived?: (email: EmailMessage) => Promise<void>): Promise<void> {
+  if (!imap) return;
+
+  try {
+    const mailbox = await imap.mailboxOpen('INBOX');
+    logger.info('INBOX opened', { messages: mailbox.exists });
+
     // Search for unseen emails
-    connection.search(['UNSEEN'], (err: Error | null, results: number[]) => {
-      if (err) {
-        logger.error('IMAP search error', { error: err.message });
-        reject(err);
-        return;
+    const unseenEmails = await imap.search({ seen: false });
+
+    if (!unseenEmails || (typeof unseenEmails === 'object' && unseenEmails.length === 0)) {
+      await imap.mailboxClose();
+      return;
+    }
+
+    logger.info('Found new emails', { count: unseenEmails.length });
+
+    for (const uid of unseenEmails) {
+      try {
+        const message = await imap.fetchOne(uid, { source: true });
+        if (!message || typeof message === 'boolean') continue;
+
+        const source = message.source as Buffer;
+        if (!source) continue;
+
+        const parsed = await simpleParser(source);
+
+        const email: EmailMessage = {
+          from: parsed.from?.text || 'unknown',
+          subject: parsed.subject || '(no subject)',
+          body: parsed.text || parsed.html || '',
+          date: parsed.date || new Date(),
+          uid,
+        };
+
+        // Validate sender
+        if (!isValidSender(email.from)) {
+          logger.info('Ignoring email from non-whitelisted sender', { from: email.from });
+          continue;
+        }
+
+        // Validate subject
+        if (email.subject !== 'Claude Task') {
+          logger.info('Ignoring email with invalid subject', { from: email.from, subject: email.subject });
+          continue;
+        }
+
+        logger.info('Processing valid email', { from: email.from, subject: email.subject });
+
+        // Create task in database
+        const taskData = parseEmailToTask(email);
+        const taskId = createTask(taskData);
+
+        // Send acknowledgment
+        await sendAcknowledgment(email.from, email.subject);
+
+        // Call callback if provided
+        if (onEmailReceived) {
+          await onEmailReceived(email);
+        }
+
+        // Mark as seen
+        await imap.messageFlagsAdd(uid, ['\\Seen']);
+
+        logger.info('Email processed successfully', { taskId, from: email.from });
+      } catch (error) {
+        logger.error('Error processing email', { error, uid });
       }
+    }
 
-      if (!results || results.length === 0) {
-        resolve();
-        return;
-      }
-
-      logger.info('Found new emails', { count: results.length });
-
-      const f = connection.fetch(results, { bodies: '' });
-
-      f.on('message', (msg, seqno) => {
-        simpleParser(msg, {}, async (err, parsed) => {
-          if (err) {
-            logger.error('Error parsing email', { error: err.message });
-            return;
-          }
-
-          try {
-            const email: EmailMessage = {
-              from: parsed.from?.text || 'unknown',
-              subject: parsed.subject || '(no subject)',
-              body: parsed.text || parsed.html || '',
-              date: parsed.date || new Date(),
-              uid: seqno,
-            };
-
-            // Validate sender
-            if (!isValidSender(email.from)) {
-              logger.info('Ignoring email from non-whitelisted sender', { from: email.from });
-              return;
-            }
-
-            logger.info('Processing valid email', { from: email.from, subject: email.subject });
-
-            // Create task in database
-            const taskData = parseEmailToTask(email);
-            const taskId = createTask(taskData);
-
-            // Send acknowledgment
-            await sendAcknowledgment(email.from, email.subject);
-
-            // Call callback if provided
-            if (onEmailReceived) {
-              await onEmailReceived(email);
-            }
-
-            logger.info('Email processed successfully', { taskId, from: email.from });
-          } catch (error) {
-            logger.error('Error processing email', { error });
-          }
-        });
-      });
-
-      f.on('error', (err: Error) => {
-        logger.error('Error fetching email', { error: err.message });
-        reject(err);
-      });
-
-      f.on('end', () => {
-        resolve();
-      });
-    });
-  });
+    await imap.mailboxClose();
+  } catch (error) {
+    logger.error('Error checking for new mail', { error });
+  }
 }
 
-export function closeImapConnection(): void {
+export async function closeImapConnection(): Promise<void> {
   if (imap) {
-    imap.end();
+    try {
+      await imap.logout();
+    } catch (error) {
+      logger.error('Error closing IMAP connection', { error });
+    }
     imap = null;
     logger.info('IMAP connection closed');
   }

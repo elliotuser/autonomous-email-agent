@@ -24,7 +24,7 @@ async function main() {
 
     // Initialize email system
     initializeEmailResponder(config);
-    const imapListener = initializeImapListener(config, async (email: EmailMessage) => {
+    const onEmailReceived = async (email: EmailMessage) => {
       // When a new email is received, process any existing pending tasks
       const pendingTasks = getPendingTasks();
       for (const task of pendingTasks) {
@@ -38,17 +38,13 @@ async function main() {
           await runAgentLoop(task.id!);
         }
       }
-    });
+    };
 
-    // Connect IMAP
+    await initializeImapListener(config, onEmailReceived);
+
+    // Connect IMAP and start listening
     logger.info('Connecting to IMAP server', { host: config.imap.host });
-    imapListener.connect();
-
-    // Wait for connection
-    await new Promise(resolve => setTimeout(resolve, 2000));
-
-    // Start listening for new mail
-    await startListening(config);
+    await startListening(config, onEmailReceived);
 
     // Process existing pending approvals every 5 minutes
     setInterval(async () => {
@@ -80,7 +76,7 @@ async function main() {
     // Handle graceful shutdown
     process.on('SIGINT', async () => {
       logger.info('Shutting down gracefully');
-      closeImapConnection();
+      await closeImapConnection();
       closeDatabase();
       process.exit(0);
     });

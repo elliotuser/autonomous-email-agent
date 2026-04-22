@@ -77,7 +77,7 @@ export async function executeCliTool(action: string, params: any, taskId: number
         reject(new Error(`Command timeout after ${cliTimeout}ms`));
       }, cliTimeout);
 
-      exec(command, { cwd, timeout: CLI_TIMEOUT }, (error, stdout, stderr) => {
+      exec(command, { cwd, timeout: cliTimeout }, (error, stdout, stderr) => {
         clearTimeout(timeout);
 
         const output = {
