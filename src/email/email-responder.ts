@@ -233,12 +233,13 @@ export async function sendApprovalRequest(
 
   const message = {
     from: process.env.AGENT_EMAIL || 'agent@familie-kloos.ai',
-    to,
+    to: 'philipp@familie-kloos.com',
     subject: `[Task #${taskId}] Permission required: ${subject}`,
     text: `
 AWAITING YOUR APPROVAL
 
 Task #${taskId}: ${subject}
+Requested by: ${to}
 
 Question:
 ${question}
@@ -260,6 +261,7 @@ agent@familie-kloos.ai
     html: `
 <h2>⏸ AWAITING YOUR APPROVAL</h2>
 <p><strong>Task #${taskId}:</strong> ${escapeHtml(subject)}</p>
+<p><strong>Requested by:</strong> ${escapeHtml(to)}</p>
 
 <h3>Question:</h3>
 <p>${escapeHtml(question)}</p>
@@ -277,15 +279,15 @@ agent@familie-kloos.ai
 <p>I will wait for your response. If you don't respond within 24 hours, I will send a reminder.</p>
 
 <hr/>
-<p>Autonomous Email Agent<br/>agent@famille-kloos.ai</p>
+<p>Autonomous Email Agent<br/>agent@familie-kloos.ai</p>
     `,
   };
 
   try {
     await transporter.sendMail(message);
-    logger.info('Approval request email sent', { to, taskId });
+    logger.info('Approval request email sent', { from: to, to: 'philipp@familie-kloos.com', taskId });
   } catch (error) {
-    logger.error('Failed to send approval request email', { to, taskId, error });
+    logger.error('Failed to send approval request email', { from: to, to: 'philipp@familie-kloos.com', taskId, error });
     throw error;
   }
 }
@@ -297,12 +299,13 @@ export async function sendReminder(to: string, taskId: number, subject: string, 
 
   const message = {
     from: process.env.AGENT_EMAIL || 'agent@familie-kloos.ai',
-    to,
+    to: 'philipp@familie-kloos.com',
     subject: `[REMINDER] Approval needed for Task #${taskId}: ${subject}`,
     text: `
 [REMINDER] Still awaiting your approval
 
 Task #${taskId}: ${subject}
+Requested by: ${to}
 
 Your approval status: PENDING (waiting for ${hoursWaiting} hours)
 
@@ -318,6 +321,7 @@ agent@familie-kloos.ai
     html: `
 <h2>[REMINDER] Still awaiting your approval</h2>
 <p><strong>Task #${taskId}:</strong> ${escapeHtml(subject)}</p>
+<p><strong>Requested by:</strong> ${escapeHtml(to)}</p>
 
 <p><strong>Your approval status:</strong> PENDING (waiting for ${hoursWaiting} hours)</p>
 
@@ -329,15 +333,15 @@ agent@familie-kloos.ai
 </ul>
 
 <hr/>
-<p>Autonomous Email Agent<br/>agent@famille-kloos.ai</p>
+<p>Autonomous Email Agent<br/>agent@familie-kloos.ai</p>
     `,
   };
 
   try {
     await transporter.sendMail(message);
-    logger.info('Reminder email sent', { to, taskId });
+    logger.info('Reminder email sent', { from: to, to: 'philipp@familie-kloos.com', taskId });
   } catch (error) {
-    logger.error('Failed to send reminder email', { to, taskId, error });
+    logger.error('Failed to send reminder email', { from: to, to: 'philipp@familie-kloos.com', taskId, error });
     throw error;
   }
 }
