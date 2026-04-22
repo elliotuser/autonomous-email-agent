@@ -43,14 +43,14 @@ export async function startListening(config: Config, onEmailReceived?: (email: E
 
     await checkNewMail(onEmailReceived);
 
-    // Check for new mail every 2 minutes
+    // Check for new mail every 30 seconds
     setInterval(async () => {
       try {
         await checkNewMail(onEmailReceived);
       } catch (error) {
         logger.error('Error during periodic mail check', { error });
       }
-    }, 2 * 60 * 1000);
+    }, 30 * 1000);
 
     logger.info('INBOX listening for emails');
   } catch (error) {
@@ -100,8 +100,9 @@ async function checkNewMail(onEmailReceived?: (email: EmailMessage) => Promise<v
           continue;
         }
 
-        // Validate subject
-        if (email.subject !== 'Claude Task') {
+        // Validate subject (case-insensitive, trim whitespace)
+        const normalizedSubject = email.subject.trim().toLowerCase();
+        if (normalizedSubject !== 'claude task') {
           logger.info('Ignoring email with invalid subject', { from: email.from, subject: email.subject });
           continue;
         }
