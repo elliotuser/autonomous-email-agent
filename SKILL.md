@@ -1,14 +1,27 @@
 ---
 name: autonomous-email-agent
-description: "Autonomous agent that processes emails at agent@familie-kloos.ai, executes tasks with full CLI/browser/file access, and asks permission only for destructive/out-of-scope actions. Full vault context available. Suitable for debugging, deployment, file modifications, code generation, testing. Trigger phrases: 'send email to agent', 'task for agent', 'email agent to', 'agent can you', 'ask the agent to'."
-version: 1.0.0
+description: "Autonomous agent configured with IONOS (philipp@familie-kloos.com). Sends emails with attachments and executes tasks autonomously with full CLI/browser/file access. Uses SMTP (smtp.ionos.de) for sending. Suitable for email distribution, task execution, debugging, deployment. PRIMARY EMAIL SENDING SKILL."
+version: 1.0.1
 ---
 
-# Autonomous Email-Driven Agent Skill
+# Autonomous Email Agent Skill (IONOS Configuration)
+
+## ⭐ QUICK REFERENCE (Updated 2026-04-22)
+
+**Email Configuration:**
+- **Agent Address:** philipp@familie-kloos.com
+- **SMTP Server:** smtp.ionos.de (port 587)
+- **IMAP Server:** imap.ionos.de (port 993)
+- **Whitelisted Senders:** philipp@familie-kloos.com, philippkloos2040@gmail.com, philipp.kloos@crealog.com, michael.kloos@crealog.com, Harun.Bajrektarevic@crealog.com
+- **Use Case:** Email sending with attachments, autonomous task execution
 
 ## Overview
 
-This skill enables you to work with an **autonomous email-driven agent** that runs continuously on your laptop. Instead of typing commands in Claude Code, you can send emails to `agent@familie-kloos.ai` with tasks, and the agent will:
+This skill enables you to work with an **autonomous email-driven agent** that runs continuously on your laptop. The agent:
+- **Sends emails** via IONOS SMTP with file attachments
+- **Receives and executes tasks** autonomously with full CLI/browser/file access
+- **Asks permission** only for destructive/out-of-scope actions
+- **Uses vault context** for intelligent decision-making
 
 - Execute them autonomously with full access to browser, files, CLI, and code tools
 - Ask permission only for destructive actions or decisions beyond the original scope

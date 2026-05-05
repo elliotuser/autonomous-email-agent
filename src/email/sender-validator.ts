@@ -19,7 +19,13 @@ function getWhitelistedSenders(): string[] {
 export function isValidSender(email: string): boolean {
   try {
     const whitelisted = getWhitelistedSenders();
-    const normalizedEmail = email.toLowerCase().trim();
+
+    // Extract email from "Display Name <email@example.com>" format
+    let normalizedEmail = email.toLowerCase().trim();
+    const match = normalizedEmail.match(/<(.+?)>/);
+    if (match) {
+      normalizedEmail = match[1].toLowerCase().trim();
+    }
 
     for (const whitelistedAddr of whitelisted) {
       if (normalizedEmail === whitelistedAddr) {
@@ -28,7 +34,7 @@ export function isValidSender(email: string): boolean {
       }
     }
 
-    logger.warn('Email rejected - sender not whitelisted', { from: email });
+    logger.warn('Email rejected - sender not whitelisted', { from: normalizedEmail });
     return false;
   } catch (error) {
     logger.error('Error validating sender', { error, from: email });

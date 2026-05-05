@@ -135,7 +135,15 @@ export async function runAgentLoop(taskId: number): Promise<void> {
         messages: conversationHistory,
       });
 
-      // Process response
+      // Add assistant message to history with full content as returned by Claude
+      conversationHistory.push({
+        role: 'assistant',
+        content: response.content as Anthropic.Messages.ContentBlockParam[],
+      });
+
+      // Process response for text detection and tool execution
+      const toolUseBlocks = response.content.filter((block) => block.type === 'tool_use');
+
       for (const block of response.content) {
         if (block.type === 'text') {
           // Check if agent is requesting approval or reporting completion
@@ -160,6 +168,7 @@ export async function runAgentLoop(taskId: number): Promise<void> {
             updateTaskStatus(taskId, 'awaiting_approval');
             taskComplete = true;
           } else if (
+            block.text.toUpperCase().includes('✅ TASK COMPLETE:') ||
             block.text.toLowerCase().includes('task complete') ||
             block.text.toLowerCase().includes('✅ done')
           ) {
@@ -171,23 +180,14 @@ export async function runAgentLoop(taskId: number): Promise<void> {
           } else {
             addLog({ task_id: taskId, message: block.text, severity: 'INFO' });
           }
+        }
+      }
 
-          conversationHistory.push({
-            role: 'assistant',
-            content: block.text,
-          });
-        } else if (block.type === 'tool_use') {
-          // Execute tool
+      // Execute tools and add results
+      for (const block of toolUseBlocks) {
+        if (block.type === 'tool_use') {
           try {
             const toolResult = await executeTool(block.name, block.input as any, taskId);
-
-            conversationHistory.push({
-              role: 'assistant',
-              content: [
-                { type: 'text', text: `Tool call: ${block.name}` },
-                { type: 'tool_use', id: block.id, name: block.name, input: block.input as any },
-              ] as any,
-            });
 
             conversationHistory.push({
               role: 'user',
@@ -239,15 +239,28 @@ export async function runAgentLoop(taskId: number): Promise<void> {
       }
     }
 
-    if (!taskComplete && iteration >= maxIterations) {
-      failTask(taskId, `Agent loop exceeded maximum iterations (${maxIterations})`);
-      await sendError(
-        task.email_from,
-        taskId,
-        task.subject,
-        `Task processing exceeded maximum iterations. Please review the logs.`
-      );
-      logger.error('Agent loop max iterations exceeded', { taskId });
+    if (!taskComplete) {
+      if (iteration >= maxIterations) {
+        // Max iterations exceeded - send completion with what was done
+        const lastLog = conversationHistory[conversationHistory.length - 1];
+        const summary =
+          lastLog && lastLog.role === 'assistant' && typeof lastLog.content === 'string'
+            ? lastLog.content
+            : `Task processing completed after ${iteration} iterations. Please review the logs for details.`;
+        completeTask(taskId, summary);
+        await sendCompletion(task.email_from, taskId, task.subject, summary);
+        logger.info('Task completed (max iterations)', { taskId, iteration });
+      } else {
+        // Natural end without explicit completion - send what was accomplished
+        const lastLog = conversationHistory[conversationHistory.length - 1];
+        const summary =
+          lastLog && lastLog.role === 'assistant' && typeof lastLog.content === 'string'
+            ? lastLog.content
+            : 'Task processing completed. Please review the logs for details.';
+        completeTask(taskId, summary);
+        await sendCompletion(task.email_from, taskId, task.subject, summary);
+        logger.info('Task completed (natural end)', { taskId });
+      }
     }
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);

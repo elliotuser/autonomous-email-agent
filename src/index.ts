@@ -1,5 +1,10 @@
 import * as path from 'path';
 import * as fs from 'fs';
+import * as dotenv from 'dotenv';
+
+// Load .env file at startup
+dotenv.config({ path: path.resolve(__dirname, '..', '.env') });
+
 import { loadConfig, validateConfig } from './config';
 import { initializeLogger, logger } from './logging';
 import { initializeDatabase, getPendingTasks, closeDatabase } from './database/db';

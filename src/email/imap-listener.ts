@@ -9,8 +9,11 @@ import { sendAcknowledgment } from './email-responder';
 
 let imap: ImapFlow | null = null;
 let lastSeenUid = 0;
+let imapConfig: Config['imap'] | null = null;
+let isConnecting = false;
 
 export async function initializeImapListener(config: Config, onEmailReceived?: (email: EmailMessage) => Promise<void>): Promise<ImapFlow> {
+  imapConfig = config.imap;
   imap = new ImapFlow({
     host: config.imap.host,
     port: config.imap.port,
@@ -23,10 +26,12 @@ export async function initializeImapListener(config: Config, onEmailReceived?: (
 
   imap.on('error', (err: Error) => {
     logger.error('IMAP error', { error: err.message });
+    imap = null;
   });
 
   imap.on('close', () => {
     logger.info('IMAP connection closed');
+    imap = null;
   });
 
   return imap;
@@ -43,12 +48,14 @@ export async function startListening(config: Config, onEmailReceived?: (email: E
 
     await checkNewMail(onEmailReceived);
 
-    // Check for new mail every 30 seconds
+    // Check for new mail every 30 seconds with automatic reconnection
     setInterval(async () => {
       try {
+        await ensureConnection();
         await checkNewMail(onEmailReceived);
       } catch (error) {
-        logger.error('Error during periodic mail check', { error });
+        const errorMsg = error instanceof Error ? error.message : String(error);
+        logger.error('Error during periodic mail check', { error: errorMsg });
       }
     }, 30 * 1000);
 
@@ -56,6 +63,56 @@ export async function startListening(config: Config, onEmailReceived?: (email: E
   } catch (error) {
     logger.error('Failed to start listening', { error });
     throw error;
+  }
+}
+
+async function ensureConnection(): Promise<void> {
+  if (isConnecting) return;
+
+  if (!imap) {
+    throw new Error('IMAP not initialized');
+  }
+
+  try {
+    if (imap.usable) {
+      return;
+    }
+
+    logger.info('IMAP connection lost, reconnecting...');
+    isConnecting = true;
+
+    try {
+      await imap.close();
+    } catch (e) {
+      // ignore close errors
+    }
+
+    if (!imapConfig) throw new Error('IMAP config not available');
+
+    imap = new ImapFlow({
+      host: imapConfig.host,
+      port: imapConfig.port,
+      secure: imapConfig.tls,
+      auth: {
+        user: imapConfig.user,
+        pass: imapConfig.password,
+      },
+    });
+
+    imap.on('error', (err: Error) => {
+      logger.error('IMAP error', { error: err.message });
+      imap = null;
+    });
+
+    imap.on('close', () => {
+      logger.info('IMAP connection closed');
+      imap = null;
+    });
+
+    await imap.connect();
+    logger.info('IMAP reconnected successfully');
+  } finally {
+    isConnecting = false;
   }
 }
 

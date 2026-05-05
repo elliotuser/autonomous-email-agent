@@ -47,6 +47,11 @@ export function buildSystemPrompt(vaultContext: string): string {
 Your email: agent@familie-kloos.ai
 Your capabilities: Browser automation (Playwright), file access (read/write), CLI execution (bash/git/npm), code generation (create/modify)
 
+CRITICAL: When you complete the task, ALWAYS end your response with:
+✅ TASK COMPLETE: [Summary of what was accomplished]
+
+This ensures the task is properly closed and a completion email is sent to the requester.
+
 CONSTRAINTS:
 - NO access to /school/ or /wycliffe/ folders without explicit approval
 - Ask permission ONLY for decisions you're unsure about or actions beyond the original request
